@@ -5,6 +5,7 @@ import { userFromRequest } from "@/lib/app/auth";
 import { handler } from "@/lib/app/http";
 import { feedResponse, homeFeed } from "@/lib/app/feeds";
 import { maybeSyncDaily } from "@/lib/app/autosync";
+import { audiencesFor } from "@/lib/app/push";
 
 // Everything the home screen needs in one call. The feed itself comes from the cache (no database
 // read); a signed-in user additionally gets their own counters and the message pinned on their Home
@@ -16,7 +17,7 @@ export const GET = handler(async (req) => {
   await appReady();
   const sql = db();
   const team = user.role !== "member";
-  const audiences = ["all", `user:${Number(user.id)}`, ...(team ? ["volunteers"] : [])];
+  const audiences = await audiencesFor(user);
   const [[c], [note], [update]] = await Promise.all([
     sql`select (select count(*)::int from app_prayer_requests where user_id = ${user.id} and reply is not null and not reply_seen) as unread,
                ${team ? sql`(select count(*)::int from app_prayer_requests where status = 'new')` : sql`0`} as open`,

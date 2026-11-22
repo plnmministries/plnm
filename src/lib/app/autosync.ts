@@ -1,6 +1,7 @@
 import "server-only";
 import { getContent } from "../content";
 import { announcePendingPrayers, syncDailyPrayers } from "./daily";
+import { maybeSendGreetings } from "./greetings";
 
 // A safety net for the daily prayer: whenever the app is in use, the server checks YouTube for a new
 // "Daily Word" now and then (every 10 minutes in the morning, hourly otherwise), so prayers appear even if
@@ -9,6 +10,7 @@ import { announcePendingPrayers, syncDailyPrayers } from "./daily";
 const g = globalThis as { __plnmLastAutoSync?: number };
 
 export async function maybeSyncDaily() {
+  await maybeSendGreetings().catch((e) => console.warn("[greetings]", (e as Error).message));
   const hourIST = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(new Date())) % 24;
   const every = hourIST >= 4 && hourIST < 12 ? 10 * 60_000 : 60 * 60_000;
   if (Date.now() - (g.__plnmLastAutoSync ?? 0) < every) return;

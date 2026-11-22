@@ -5,7 +5,7 @@ import { appReady } from "./schema";
 // Push notifications through Expo's push service (free). Android delivery needs FCM credentials
 // and iOS needs an APNs key, both configured once in EAS (see the app repo README).
 
-export type Audience = "all" | "volunteers" | `user:${number}`;
+export type Audience = "all" | "volunteers" | `user:${number}` | `team:${number}`;
 export type PushData = { kind: "daily" | "update" | "prayer-reply" | "custom"; id?: number };
 
 type Msg = { to: string; title: string; body: string; data?: PushData; sound: "default"; channelId?: string; priority: "high" };
@@ -16,6 +16,8 @@ async function tokensFor(audience: Audience): Promise<string[]> {
   let rows;
   if (audience === "all") rows = await sql`select t.token from app_push_tokens t join app_users u on u.id = t.user_id where not u.blocked`;
   else if (audience === "volunteers") rows = await sql`select t.token from app_push_tokens t join app_users u on u.id = t.user_id where not u.blocked and u.role in ('volunteer','admin')`;
+  else if (audience.startsWith("team:"))
+    rows = await sql`select t.token from app_push_tokens t join app_team_members m on m.user_id = t.user_id join app_users u on u.id = t.user_id where not u.blocked and m.team_id = ${Number(audience.slice(5))}`;
   else rows = await sql`select token from app_push_tokens where user_id = ${Number(audience.slice(5))}`;
   return rows.map((r) => r.token as string);
 }
@@ -57,4 +59,10 @@ export async function sendToTokens(tokens: string[], title: string, body: string
   }
   if (dead.length) await db()`delete from app_push_tokens where token = any(${dead})`;
   return ok;
+}
+
+/** Every audience a person belongs to: everyone, themselves, the volunteers (team members) and each team they're on. */
+export async function audiencesFor(user: { id: number | string; role: string }): Promise<string[]> {
+  const teams = await db()`select team_id from app_team_members where user_id = ${user.id}`;
+  return ["all", `user:${Number(user.id)}`, ...(user.role !== "member" ? ["volunteers"] : []), ...teams.map((t) => `team:${Number(t.team_id)}`)];
 }

@@ -1,5 +1,6 @@
 import { getContent } from "@/lib/content";
 import { announcePendingPrayers, syncDailyPrayers } from "@/lib/app/daily";
+import { maybeSendGreetings } from "@/lib/app/greetings";
 import { fail, handler } from "@/lib/app/http";
 
 // The scheduler's tick (a Cloudflare Worker, scripts/cron-worker.js, or cron-job.org; see the README):
@@ -18,6 +19,7 @@ const tick = handler(async (req) => {
     result.error = (e as Error).message;
   }
   result.notified = await announcePendingPrayers(result.added > 0);
+  await maybeSendGreetings().catch(() => 0);
   return Response.json({ ok: true, ...result, at: new Date().toISOString() });
 });
 

@@ -30,8 +30,9 @@ export const POST = handler(async (req) => {
   const { salt, hash } = await hashPassword(password);
   try {
     // the first account ever created becomes the admin, so the client can manage the app from day one
-    const rows = await sql`insert into app_users (username, password_hash, password_salt, name, email, phone, role)
-      values (${username}, ${hash}, ${salt}, ${name}, ${email}, ${phone},
+    const invitedBy = str(b.invitedBy, 20).replace(/[^\d+ ]/g, "");
+    const rows = await sql`insert into app_users (username, password_hash, password_salt, name, email, phone, invited_by, role)
+      values (${username}, ${hash}, ${salt}, ${name}, ${email}, ${phone}, ${invitedBy},
               case when (select count(*) from app_users) = 0 then 'admin' else 'member' end) returning *`;
     const user = rows[0] as AppUser;
     return Response.json({ token: await issueToken(user), user: publicUser(user) }, { status: 201 });
