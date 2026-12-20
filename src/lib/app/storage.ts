@@ -7,7 +7,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 // module mostly signs URLs; only the admin's website images pass through a server (putObject).
 //
 // Key layout:
-//   avatars/{userId}/{version}.jpg     public  – profile pictures, served from R2_PUBLIC_URL        (R2_BUCKET)
+//   avatars/{userId}/{version}.jpg     public  – profile pictures, served from R2_PUBLIC_URL or /files (R2_BUCKET)
 //   media/{name}                       public  – website + update images uploaded in the admin      (R2_BUCKET)
 //   attendance/{YYYY-MM-DD}/{id}.jpg   private – check-in selfies, read through 10-minute signed URLs;
 //                                                a bucket lifecycle rule deletes attendance/ after 15 days
@@ -32,13 +32,15 @@ const settings = () => ({
   secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || "",
   bucket: process.env.R2_BUCKET || "",
   privateBucket: process.env.R2_PRIVATE_BUCKET || "",
-  publicUrl: (process.env.R2_PUBLIC_URL || "").replace(/\/$/, ""),
+  // Optional custom domain on R2_BUCKET. Without one, public files go through the site's /files/… route,
+  // which redirects to a signed R2 URL, so the domain's DNS can stay where it is (GoDaddy).
+  publicUrl: (process.env.R2_PUBLIC_URL || `${(process.env.SITE_URL || "https://www.paralokanestham.in").replace(/\/$/, "")}/files`).replace(/\/$/, ""),
 });
 
 /** True when every required R2_* variable is set. Callers fall back (database, 503) when it isn't. */
 export function storageConfigured() {
   const s = settings();
-  return !!(s.accountId && s.accessKeyId && s.secretAccessKey && s.bucket && s.publicUrl);
+  return !!(s.accountId && s.accessKeyId && s.secretAccessKey && s.bucket);
 }
 
 const g = globalThis as { __plnmR2?: S3Client; __plnmR2Warned?: boolean };
@@ -118,6 +120,11 @@ export async function presignUpload(key: string, contentType: string, maxBytes: 
   const headers: Record<string, string> = { "Content-Type": contentType };
   if (size !== undefined) headers["Content-Length"] = String(size);
   return { url, method: "PUT", headers, expiresAt: new Date(Date.now() + UPLOAD_URL_SECONDS * 1000).toISOString(), key, maxBytes };
+}
+
+/** A GET URL for a public-bucket file, valid 7 days (the S3 maximum); used by /files/… when there is no custom domain. */
+export function signedPublicGet(key: string) {
+  return getSignedUrl(client(), new GetObjectCommand({ Bucket: settings().bucket, Key: key }), { expiresIn: 7 * 24 * 3600 });
 }
 
 /** A GET URL for a private object, valid for 10 minutes. */

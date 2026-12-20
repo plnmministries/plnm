@@ -153,6 +153,7 @@ export function appReady(): Promise<void> {
     await sql`alter table app_users add column if not exists invited_by text not null default ''`; // the inviter's mobile number, as typed at sign-up
     await sql`alter table app_users add column if not exists followup_by bigint references app_users(id) on delete set null`;
     await sql`alter table app_users add column if not exists followed_up_at timestamptz`;
+    await sql`alter table app_users add column if not exists imported_at timestamptz`; // added from the church's Excel list; signing up with the same mobile number sets its password
     await sql`create table if not exists app_greetings (
       user_id bigint not null references app_users(id) on delete cascade,
       kind text not null,                            -- birthday | anniversary | baptism | joined

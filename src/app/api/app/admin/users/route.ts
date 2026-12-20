@@ -44,13 +44,17 @@ export const POST = handler(async (req) => {
   await appReady();
   const sql = db();
   if (username && (await sql`select 1 from app_users where username = ${username}`).length) return fail("That username is taken", 409);
-  if (email && (await sql`select 1 from app_users where email = ${email}`).length) return fail("An account with this email already exists", 409);
-  if (phone && (await sql`select 1 from app_users where right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 10) = ${phone.replace(/\D/g, "").slice(-10)}`).length)
-    return fail("An account with this mobile number already exists", 409);
+  const [known] = phone ? await sql`select id, password_hash from app_users where right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 10) = ${phone.replace(/\D/g, "").slice(-10)}` : [];
+  if (known?.password_hash) return fail("An account with this mobile number already exists", 409);
+  if (email && (await sql`select 1 from app_users where email = ${email} and id <> ${known?.id ?? 0}`).length) return fail("An account with this email already exists", 409);
   const { salt, hash } = await hashPassword(password);
   try {
-    const rows = await sql`insert into app_users (username, password_hash, password_salt, name, email, phone, role)
-      values (${username}, ${hash}, ${salt}, ${name}, ${email}, ${phone}, ${role}) returning *`;
+    // someone imported from Excel has no password yet: this gives them one and keeps their dates
+    const rows = known
+      ? await sql`update app_users set username = coalesce(${username}, username), password_hash = ${hash}, password_salt = ${salt}, name = ${name}, email = coalesce(${email}, email), role = ${role}
+          where id = ${known.id} returning *`
+      : await sql`insert into app_users (username, password_hash, password_salt, name, email, phone, role)
+          values (${username}, ${hash}, ${salt}, ${name}, ${email}, ${phone}, ${role}) returning *`;
     return Response.json({ user: publicUser(rows[0] as AppUser) }, { status: 201 });
   } catch (e) {
     if ((e as { code?: string }).code === "23505") return fail("That username, email or phone is already in use", 409);

@@ -134,30 +134,30 @@ presigned URLs from `/api/app/uploads/*` (Vercel caps request bodies at 4.5 MB),
 (`src/lib/app/storage.ts`). Selfies are deleted after 15 days; the attendance rows are kept forever. A selfie is attached to its check-in only after the phone calls
 `POST /api/app/uploads/attendance-selfie/confirm` with `{ attendanceId }` and the object exists in the private bucket.
 
-One-time setup in the Cloudflare dashboard (labels as of October 2026; the `paralokanestham.in` zone must be
-on Cloudflare for step 3):
+One-time setup in the Cloudflare dashboard (labels as of November 2026; the domain's DNS can stay at GoDaddy):
 
 1. **Buckets:** *R2 Object Storage → Create bucket* → name `plnm`, location hint *Asia-Pacific (APAC)*, default
-   storage class *Standard*. Create a second bucket `plnm-private` the same way: it holds the selfies and never
-   gets public access (a custom domain makes a whole bucket public, so selfies can't share the first one).
+   storage class *Standard*. Create a second bucket `plnm-private` the same way: it holds the selfies. Leave
+   *Public access* off on both (no r2.dev subdomain, no custom domain).
 2. **API token:** *R2 Object Storage → API → Manage API tokens → Create User API token* → name `plnm-apps`,
    permission **Object Read & Write**, *Specify bucket(s):* `plnm` and `plnm-private`, TTL *Forever* → *Create API
    Token*. Copy the **Access Key ID** and **Secret Access Key** (shown only once) into `R2_ACCESS_KEY_ID` and
    `R2_SECRET_ACCESS_KEY`. The same page shows the S3 endpoint `https://<account id>.r2.cloudflarestorage.com`;
    that 32-character account id is `R2_ACCOUNT_ID`.
-3. **Custom domain:** bucket `plnm` → *Settings → Public access → Custom Domains → Connect Domain* →
-   `media.paralokanestham.in` → *Continue* (Cloudflare adds the DNS record itself; wait for status *Active*).
-   `R2_PUBLIC_URL=https://media.paralokanestham.in`. Leave *r2.dev subdomain* off on both buckets and never
-   connect a domain to `plnm-private`.
-4. **Lifecycle rule (15-day selfies):** bucket `plnm-private` → *Settings → Object lifecycle rules → Add rule* →
+3. **Lifecycle rule (15-day selfies):** bucket `plnm-private` → *Settings → Object lifecycle rules → Add rule* →
    name `delete-selfies-after-15-days`, prefix `attendance/`, tick **Delete uploaded objects** → *15 days after
-   upload* → *Add rule*. (Optionally add *Abort incomplete multipart uploads after 1 day* too.)
-5. **Variables:** `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=plnm`,
-   `R2_PRIVATE_BUCKET=plnm-private`, `R2_PUBLIC_URL` in Vercel (this site) and in Render (the admin app, which
-   uploads the website images), then redeploy both.
-6. **Existing website images:** in the admin repo run `npm run migrate-media` once. It copies every `plnm_media`
-   row to `media/{name}` in R2 and prints what it did; the rows are kept, so old `/media/…` links keep working
-   (the site redirects to R2 for anything not in the database).
+   upload* → *Add rule*.
+4. **Variables:** `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=plnm`,
+   `R2_PRIVATE_BUCKET=plnm-private` in Vercel (this site) and in Render (the admin app, which uploads the
+   website images), then redeploy both.
+
+Profile pictures and website images are served through `/files/{key}` on this site, which redirects to a 7-day
+signed R2 URL (`src/app/files/[...key]/route.ts`; only `avatars/` and `media/` keys). Optional, later: if the
+domain moves to Cloudflare DNS, connect `media.paralokanestham.in` to bucket `plnm` (*Settings → Custom Domains*)
+and set `R2_PUBLIC_URL=https://media.paralokanestham.in` in both apps to serve them straight from R2.
+
+Existing website images stay in the database and keep working; `npm run migrate-media` in the admin repo copies
+them to R2 if the database gets full.
 
 No CORS rule is needed: the phone app isn't a browser and the admin uploads through its own server.
 Without the `R2_*` variables everything works as before (images in the database); the upload routes answer 503.
